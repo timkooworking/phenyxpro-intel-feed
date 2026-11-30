@@ -306,13 +306,14 @@ const editorialSource = {
   id:psw.id,name:psw.source_name,url:psw.feed_url,feedContentMode:psw.feed_content_mode,maxItems:psw.max_items_per_run
 };
 const feedRequests = [];
-let blocked = false;
+let upstreamStatus = 200;
 globalThis.fetch = async (url,options) => {
   feedRequests.push([url,options.redirect]);
   assert.equal(url,psw.feed_url);
-  assert.equal(options.redirect,"error");
-  if(blocked)return new Response("Forbidden",{status:403});
-  return new Response("<rss><channel>"+editorialFeed+"</channel></rss>",{headers:{"Content-Type":"application/rss+xml"}});
+  assert.equal(options.redirect,"manual");
+  const headers = {"Content-Type":"application/rss+xml"};
+  if(upstreamStatus===302)headers.Location="https://redirect.invalid/feed";
+  return new Response("<rss><channel>"+editorialFeed+"</channel></rss>",{status:upstreamStatus,headers});
 };
 try {
   for(const row of openCandidates) await request(api+"sources/check-feed",403,{id:row.id});
@@ -323,9 +324,17 @@ try {
   const metadataEnv = {...env,AI_API_URL:"https://ai.invalid/",AI_API_KEY:"fixture",AI_MODEL:"fixture"};
   assert.equal((await __test.collect(editorialSource,metadataEnv,brandRules)).added,2);
   assert.equal((await __test.collect(editorialSource,metadataEnv,brandRules)).added,0);
-  blocked = true;
+  for(const status of [302,403]) {
+    upstreamStatus = status;
+    const rejected = await request(api+"sources/check-feed",502,{id:psw.id});
+    assert.equal(rejected.ok,false);
+    assert.equal(rejected.parsedItems,0);
+    assert.equal(rejected.httpStatus,status);
+    assert.equal(rejected.error,"Feed HTTP "+status);
+  }
   assert.equal((await __test.collect(editorialSource,metadataEnv,brandRules)).added,0);
-  assert.equal(feedRequests.length,4);
+  assert.equal(feedRequests.length,6);
+  assert.ok(feedRequests.every(([url])=>url===psw.feed_url));
 } finally {
   globalThis.fetch = realFetch;
 }
