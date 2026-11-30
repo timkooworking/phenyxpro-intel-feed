@@ -2,6 +2,7 @@ import { hasPhrase, recordIntelligence } from "./intelligence.js";
 import { intelligenceAdmin, intelligenceCounts } from "./intelligence-admin.js";
 
 const VERSION = "3.0.6";
+const REVISION = "rss-redirect-hotfix";
 const PODCAST_EXISTS = 'EXISTS (SELECT 1 FROM podcast_episodes p WHERE p.article_id=articles.id)';
 const MARKET_NEWS_MIN_SCORE = 35;
 const CORS={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Methods":"GET,POST,OPTIONS","Access-Control-Allow-Headers":"Authorization,Content-Type"};
@@ -190,7 +191,8 @@ function selectNewestFeedItems(items,limit=40){
 async function getFeedDocument(url,options={}){
   const metadataOnly=options.feedContentMode==="editorial_metadata";
   const r=await fetch(url,{
-    ...(metadataOnly?{redirect:"error"}:{}),
+    // Workers returns the 3xx response in manual mode; the status check rejects it.
+    ...(metadataOnly?{redirect:"manual"}:{}),
     headers:{"User-Agent":`PhenyxProMarketIntelligence/${metadataOnly?VERSION:"3.0.5"} RSS reader`, "Accept":"application/rss+xml,application/atom+xml,application/xml,text/xml;q=0.9"}
   });
   if(!r.ok)throw Error(`Feed HTTP ${r.status}`);
@@ -498,7 +500,7 @@ async function adminV3Routes(req,env,u){
   return j({error:"V3 admin route not found"},404);
 }
 
-async function handle(req,env){const u=new URL(req.url);if(req.method==="OPTIONS")return new Response(null,{status:204,headers:CORS});if(u.pathname==="/health")return j({ok:true,service:"phenyxpro-intel-feed",version:VERSION,translationEnabled:false,contentLanguage:"en-original",features:{brandWatchlist:true,sourceRegistry:true,retailDataAuthorizationGated:true,redditStatus:"pending_authorization",openMediaExpansion:true,podcastAudioFetch:false,intelligenceQuality:true,podcastExcludedFromBriefingByDefault:true},time:new Date().toISOString()});if(u.pathname==="/api/briefing.json"&&req.method==="GET"){
+async function handle(req,env){const u=new URL(req.url);if(req.method==="OPTIONS")return new Response(null,{status:204,headers:CORS});if(u.pathname==="/health")return j({ok:true,service:"phenyxpro-intel-feed",version:VERSION,revision:REVISION,translationEnabled:false,contentLanguage:"en-original",features:{brandWatchlist:true,sourceRegistry:true,retailDataAuthorizationGated:true,redditStatus:"pending_authorization",openMediaExpansion:true,podcastAudioFetch:false,intelligenceQuality:true,podcastExcludedFromBriefingByDefault:true},time:new Date().toISOString()});if(u.pathname==="/api/briefing.json"&&req.method==="GET"){
   if(!auth(req,env))return j({error:"Unauthorized"},401);
   const raw=Number(u.searchParams.get('min_score')??MARKET_NEWS_MIN_SCORE);
   const min=Number.isFinite(raw)?Math.min(Math.max(raw,0),100):MARKET_NEWS_MIN_SCORE;
