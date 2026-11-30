@@ -23,6 +23,7 @@ const env = { FEED_TOKEN: 'test-token', DB: new MockDB() };
 const health = await worker.fetch(new Request('https://worker.test/health'), env);
 const healthJson = await health.json();
 assert(health.status === 200 && healthJson.version === '3.0.6', 'health version must be 3.0.6');
+assert(healthJson.revision === 'rss-redirect-hotfix', 'health must identify the deployed hotfix');
 assert(healthJson.translationEnabled === false, 'translation must remain disabled');
 assert(healthJson.features.redditStatus === 'pending_authorization', 'Reddit must remain pending authorization');
 
